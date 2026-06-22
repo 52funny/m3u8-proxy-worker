@@ -1,0 +1,11 @@
+[package]
+name = "proxy"
+version = "0.1.0"
+edition = "2021"
+authors = ["52funny <self@52funny.me>"]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+worker = "0.8"
