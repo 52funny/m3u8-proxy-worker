@@ -6,11 +6,11 @@ use worker::{
 async fn fetch(req: Request, _env: Env, _ctx: Context) -> Result<Response> {
     let proxy_origin = match proxy_origin(&req) {
         Ok(origin) => origin,
-        Err(response) => return response,
+        Err(response) => return no_cache_response_result(response),
     };
     let target = match target_url(&req, &proxy_origin) {
         Ok(url) => url,
-        Err(response) => return response,
+        Err(response) => return no_cache_response_result(response),
     };
 
     let outbound = build_outbound_request(&req, target.as_str())?;
@@ -20,7 +20,7 @@ async fn fetch(req: Request, _env: Env, _ctx: Context) -> Result<Response> {
         return rewrite_m3u8_response(response, &target, &proxy_origin).await;
     }
 
-    Ok(response)
+    with_no_cache_headers(response)
 }
 
 fn proxy_origin(req: &Request) -> std::result::Result<String, Result<Response>> {
@@ -145,10 +145,26 @@ async fn rewrite_m3u8_response(
         "application/vnd.apple.mpegurl; charset=utf-8",
     )?;
     headers.set("access-control-allow-origin", "*")?;
+    set_no_cache_headers(&headers)?;
     let _ = headers.delete("content-length");
     let _ = headers.delete("content-encoding");
 
     Response::ok(rewritten).map(|response| response.with_status(status).with_headers(headers))
+}
+
+fn no_cache_response_result(response: Result<Response>) -> Result<Response> {
+    response.and_then(with_no_cache_headers)
+}
+
+fn with_no_cache_headers(response: Response) -> Result<Response> {
+    let headers = response.headers().clone();
+    set_no_cache_headers(&headers)?;
+    Ok(response.with_headers(headers))
+}
+
+fn set_no_cache_headers(headers: &Headers) -> Result<()> {
+    headers.set("cache-control", "no-cache")?;
+    headers.set("pragma", "no-cache")
 }
 
 fn rewrite_m3u8_playlist(playlist: &str, base: &Url, proxy_origin: &str) -> String {
